@@ -31,7 +31,7 @@ public class WeatherForecastController : ControllerBase
     [HttpGet(Name = "GetWeatherForecast")]
     public async Task<IEnumerable<WeatherForecast>> Get()
     {
-        await _mysqlAutoMigration.MigrationDbAsync();
+        //await _mysqlAutoMigration.MigrationDbAsync();
         await _autoMigration.MigrationDbAsync();
         return Enumerable.Range(1, 5).Select(index => new WeatherForecast
             {
