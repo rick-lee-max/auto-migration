@@ -1,6 +1,7 @@
 using AutoMigration.WebTest;
 using AutoMigration.WebTest.Migration;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Wick.AutoMigration.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,6 +28,8 @@ builder.Services.AddAutoMigration<NpgsqlDbContext>(typeof(NpgsqlMigrationTableCr
 
 builder.Services.AddAutoMigration<MysqlDbContext>(typeof(MysqlMigrationTableCreator), typeof(MysqlMigrationDbOperation),
     builder.Configuration, "MysqlAutoMigration");
+
+NpgsqlConnection.GlobalTypeMapper.EnableDynamicJson();
 
 var app = builder.Build();
 

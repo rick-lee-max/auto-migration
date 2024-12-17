@@ -1,4 +1,7 @@
+using AutoMigration.WebTest.Entities;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Wick.AutoMigration;
@@ -34,11 +37,32 @@ public class WeatherForecastController : ControllerBase
         //await _mysqlAutoMigration.MigrationDbAsync();
         await _autoMigration.MigrationDbAsync();
         return Enumerable.Range(1, 5).Select(index => new WeatherForecast
-            {
-                Date = DateTime.Now.AddDays(index),
-                TemperatureC = Random.Shared.Next(-20, 55),
-                Summary = Summaries[Random.Shared.Next(Summaries.Length)]
-            })
+        {
+            Date = DateTime.Now.AddDays(index),
+            TemperatureC = Random.Shared.Next(-20, 55),
+            Summary = Summaries[Random.Shared.Next(Summaries.Length)]
+        })
             .ToArray();
+    }
+
+    [HttpGet("/test")]
+    public async Task<IActionResult> Test()
+    {
+        await _dbContext.TestEntities.AddAsync(new Entities.TestEntity
+        {
+            Name = "123",
+            Dictionary = new Dictionary<Guid, ICollection<Guid>> { { Guid.NewGuid(), new List<Guid> { Guid.NewGuid() } } },
+            Property = new Entities.TestEntity.TestEntityProperty { Text = "Hello World!" },
+            TextA = "123456"
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return Ok();
+    }
+
+    [HttpGet("/get_one")]
+    public Task<TestEntity?> GetOne()
+    {
+        return _dbContext.TestEntities.AsNoTracking().FirstOrDefaultAsync();
     }
 }

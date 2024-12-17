@@ -4,21 +4,25 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Wick.AutoMigration</RootNamespace>
-    <PackageVersion>8.0.1</PackageVersion>
+    <PackageVersion>8.0.3</PackageVersion>
     <PackageId>EFCoreAutoMigration</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Authors>Wick.Li</Authors>
     <Description>This client library can automatically upgrade the information of tables in the database at project startup or by adding APIs.
         </Description>
     <RepositoryUrl>https://gitee.com/wick-li/auto-migration</RepositoryUrl>
     <PackageTags>efcore;dotnet;automigration;auto-migration</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>ReadMe.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.CodeAnalysis" Version="4.11.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.8" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.8" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.8" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="4.12.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="ReadMe.md" Pack="true" PackagePath="\"/>
   </ItemGroup>
 </Project>
