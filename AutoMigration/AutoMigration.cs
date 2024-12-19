@@ -186,7 +186,6 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
     public async Task RunMigrationAsync(TDbContext dbContext, CancellationToken token = default)
     {
         var migrationAssembly = dbContext.GetService<IMigrationsAssembly>();
-        var designTimeModel = dbContext.GetService<IDesignTimeModel>();
         var dbService = BuildScaffolderDependencies(dbContext, migrationAssembly);
         var dependencies = dbService.GetRequiredService<MigrationsScaffolderDependencies>();
         var migrationId = dependencies.MigrationsIdGenerator.GenerateId(dbContext.GetType().Name);
@@ -213,10 +212,10 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
             }
         }
 
-        var snapshotModel = GetSnapshotModel(snapshot, dbContext, dependencies);
+        var snapshotModel = GetSnapshotModel(snapshot, dependencies);
         IRelationalModel? oldModel = snapshotModel?.GetRelationalModel(),
-            newModel = designTimeModel.Model.GetRelationalModel();
-        IEnumerable<MigrationCommand> upMigrationCommands, unDoMigrationCommands;
+            newModel = dependencies.Model.GetRelationalModel();
+        List<MigrationCommand> upMigrationCommands, unDoMigrationCommands;
         var ignoreTables = RemoveIgnoredTable(oldModel, newModel);
         await _migrationDbOperation.BeforeMigrationOperationAsync(dbContext, snapshotModel?.GetRelationalModel(),
             lastMigrationRecord, token);
@@ -226,8 +225,10 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
             upMigrationCommands = await GetMigrationCommand(oldModel, newModel, dependencies, dbContext,
                 SqlCommandType.UpSqlCommand, token);
 
-            unDoMigrationCommands = await GetMigrationCommand(newModel, oldModel, dependencies, dbContext,
-                SqlCommandType.DownSqlCommand, token);
+            unDoMigrationCommands = upMigrationCommands.Count != 0
+                ? await GetMigrationCommand(newModel, oldModel, dependencies, dbContext,
+                    SqlCommandType.DownSqlCommand, token)
+                : [];
         }
         catch (Exception e)
         {
@@ -235,19 +236,20 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
             throw new MigrationException("Generate migration command failed", e);
         }
 
+        var migrationCommands = upMigrationCommands.ToArray();
         string upSql = string.Join(_config.SqlStatementSeparator,
-                upMigrationCommands.Select(c => c.CommandText)),
+                migrationCommands.Select(c => c.CommandText)),
             downSql = string.Join(_config.SqlStatementSeparator,
                 unDoMigrationCommands.Select(c => c.CommandText));
 
-        if (upMigrationCommands.Any())
+        if (migrationCommands.Length != 0)
         {
             token.ThrowIfCancellationRequested();
 
             try
             {
                 var commandExecutor = dbContext.GetService<IMigrationCommandExecutor>();
-                await commandExecutor.ExecuteNonQueryAsync(upMigrationCommands,
+                await commandExecutor.ExecuteNonQueryAsync(migrationCommands,
                     dbContext.GetService<IRelationalConnection>(), token);
             }
             catch (Exception e)
@@ -263,7 +265,7 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
 
 
         var migrationRecordModel = new MigrationRecordModel(GetCurrentSnapshotModelValue(dbContext, dependencies),
-            migrationId, GetProductVersion(designTimeModel), upSql, downSql,
+            migrationId, GetProductVersion(dependencies.Model), upSql, downSql,
             dbContext.GetType().FullName ?? "Unknown full name", ignoreTables);
 
         await _migrationDbOperation.AddMigrationRecord(dbContext, migrationRecordModel);
@@ -271,8 +273,8 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
 
     private HashSet<Assembly> GetMigrationAssemblies()
     {
-        var assemblies = _migrationDbOperation.CompileSnapshotAssemblies();
-        if (assemblies != null && assemblies.Any())
+        var assemblies = _migrationDbOperation.CompileSnapshotAssemblies()?.ToList();
+        if (assemblies != null && assemblies.Count != 0)
             return MigrationHelper.DefaultMigrationAssemblies.Concat(assemblies).ToHashSet();
 
         return MigrationHelper.DefaultMigrationAssemblies.ToHashSet();
@@ -281,11 +283,10 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
     private async Task AddDesignTimeSnapshotAsync(TDbContext dbContext, CancellationToken token = default)
     {
         var migrationAssembly = dbContext.GetService<IMigrationsAssembly>();
-        var designTimeModel = dbContext.GetService<IDesignTimeModel>();
         var dbService = BuildScaffolderDependencies(dbContext, migrationAssembly);
         var dependencies = dbService.GetRequiredService<MigrationsScaffolderDependencies>();
         var migrationId = dependencies.MigrationsIdGenerator.GenerateId(dbContext.GetType().Name);
-        var dRelationalModel = designTimeModel.Model.GetRelationalModel();
+        var dRelationalModel = dependencies.Model.GetRelationalModel();
         var ignoreTables = RemoveIgnoredTable(null, dRelationalModel);
 
         token.ThrowIfCancellationRequested();
@@ -307,13 +308,13 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
             upMigrationCommands.Select(c => c.CommandText));
 
         var migrationRecordModel = new MigrationRecordModel(GetCurrentSnapshotModelValue(dbContext, dependencies),
-            migrationId, GetProductVersion(designTimeModel), upSql, string.Empty,
+            migrationId, GetProductVersion(dependencies.Model), upSql, string.Empty,
             dbContext.GetType().FullName ?? "Unknown full name", ignoreTables);
 
         await _migrationDbOperation.AddMigrationRecord(dbContext, migrationRecordModel);
     }
 
-    private async Task<IEnumerable<MigrationCommand>> GetMigrationCommand(IRelationalModel? oldModel,
+    private async Task<List<MigrationCommand>> GetMigrationCommand(IRelationalModel? oldModel,
         IRelationalModel? newModel, MigrationsScaffolderDependencies dependencies, TDbContext dbContext,
         SqlCommandType commandType, CancellationToken token = default)
     {
@@ -325,7 +326,7 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
         var migrationOperations = dependencies.MigrationsModelDiffer.GetDifferences(oldModel, newModel)
             .Where(op => FilterMigrationOperation(op, commandType)).ToList();
         var sqlGenerator = dbContext.GetService<IMigrationsSqlGenerator>();
-        var commands = sqlGenerator.Generate(migrationOperations, dbContext.Model);
+        var commands = sqlGenerator.Generate(migrationOperations, dbContext.Model).ToList();
 
         await _migrationDbOperation.HandleMigrationCommand(commands, commandType, token);
 
@@ -341,21 +342,16 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
     }
 
     private bool FilterMigrationOperation(MigrationOperation operation, SqlCommandType commandType)
-    {
-        return _migrationDbOperation.FilterMigrationOperation == null ||
-               _migrationDbOperation.FilterMigrationOperation(operation, commandType);
-    }
+        => _migrationDbOperation.FilterMigrationOperation == null ||
+           _migrationDbOperation.FilterMigrationOperation(operation, commandType);
 
     [SuppressMessage("Usage", "EF1001:Internal EF Core API usage.")]
-    private static IModel? GetSnapshotModel(ModelSnapshot? snapshot, TDbContext dbContext,
-        MigrationsScaffolderDependencies dependencies)
+    private static IModel? GetSnapshotModel(ModelSnapshot? snapshot, MigrationsScaffolderDependencies dependencies)
     {
         if (snapshot == null) return null;
 
         var result = snapshot.Model;
-        if (result is IMutableModel mutableModel) result = mutableModel.FinalizeModel();
 
-        result = dbContext.GetService<IModelRuntimeInitializer>().Initialize(result);
         result = dependencies.SnapshotModelProcessor.Process(result);
 
         return result;
@@ -363,13 +359,9 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
 
     [SuppressMessage("Usage", "EF1001:Internal EF Core API usage.")]
     private static IServiceProvider BuildScaffolderDependencies(TDbContext dbContext,
-        IMigrationsAssembly migrationsAssembly)
-    {
-        var builder = new DesignTimeServicesBuilder(migrationsAssembly.Assembly,
-            Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly(),
-            new OperationReporter(new OperationReportHandler()), Array.Empty<string>());
-        return builder.Build(dbContext);
-    }
+        IMigrationsAssembly migrationsAssembly) => new DesignTimeServicesBuilder(migrationsAssembly.Assembly,
+        Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly(),
+        new OperationReporter(new OperationReportHandler()), []).Build(dbContext);
 
     private static string GetCurrentSnapshotModelValue(TDbContext dbContext,
         MigrationsScaffolderDependencies dependencies)
@@ -377,14 +369,15 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
         var migrationId = dependencies.MigrationsIdGenerator.GenerateId(dbContext.GetType().Name);
         var model = dbContext.GetService<IDesignTimeModel>().Model;
         var codeGenerator = dependencies.MigrationsCodeGeneratorSelector.Select(null);
+
         return codeGenerator.GenerateSnapshot(MethodBase.GetCurrentMethod()?.ReflectedType?.Namespace,
             dbContext.GetType(), $"Migration_{migrationId}", model);
     }
 
     private string? RemoveIgnoredTable(IRelationalModel? oldModel, IRelationalModel newModel)
     {
-        var ignoreTables = _migrationDbOperation.GetIgnoreTables();
-        if (ignoreTables == null || !ignoreTables.Any()) return null;
+        var ignoreTables = _migrationDbOperation.GetIgnoreTables()?.ToList();
+        if (ignoreTables == null || ignoreTables.Count == 0) return null;
 
         var newModelProperties = newModel.GetType().GetProperties();
         foreach (var property in newModelProperties)
@@ -397,10 +390,12 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
             {
                 if (oldModel != null)
                 {
-                    (property.GetValue(oldModel) as SortedDictionary<(string, string), Table>)?.Remove((table, null));
+                    (property.GetValue(oldModel) as SortedDictionary<(string, string), Table>)?.Remove((table,
+                        string.Empty));
                 }
 
-                (property.GetValue(newModel) as SortedDictionary<(string, string), Table>)?.Remove((table, null));
+                (property.GetValue(newModel) as SortedDictionary<(string, string), Table>)?.Remove(
+                    (table, string.Empty));
             }
 
             break;
@@ -409,11 +404,7 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
         return string.Join(",\r\n", ignoreTables);
     }
 
-    private static string GetProductVersion(IDesignTimeModel? model)
-    {
-        if (model is null)
-            return "Unknown version";
-
-        return model.Model.FindAnnotation("ProductVersion")?.Value?.ToString() ?? "Unknown version";
-    }
+    private static string GetProductVersion(IModel? model) => model is null
+        ? "Unknown version"
+        : model.FindAnnotation("ProductVersion")?.Value?.ToString() ?? "Unknown version";
 }

@@ -77,6 +77,10 @@ public static class ServiceCollectionExtensions
             .AddMigrationRequiredService<TDbContext>(typeof(TMigrationTableCreator), typeof(TMigrationDbOperation));
     }
 
+    // This method adds an AutoMigration service to the IServiceCollection
+    // It takes in a generic type TDbContext, TMigrationTableCreator, and TMigrationDbOperation
+    // It also takes in a Func<IEnumerable<Assembly>> upgradeAssemblies, an IConfiguration configuration, a string sectionName, and an array of Assembly upgradeServiceAssemblies
+    // It returns an IServiceCollection
     public static IServiceCollection AddAutoMigration<TDbContext, TMigrationTableCreator, TMigrationDbOperation>(
         this IServiceCollection serviceCollection, Func<IEnumerable<Assembly>> upgradeAssemblies,
         IConfiguration configuration,
@@ -91,7 +95,22 @@ public static class ServiceCollectionExtensions
             .AddMigrationRequiredService<TDbContext>(typeof(TMigrationTableCreator), typeof(TMigrationDbOperation));
     }
 
-    private static IServiceCollection AddMigrationRequiredService<TDbContext>(this IServiceCollection serviceCollection,
+    public static IServiceCollection AddAutoMigration<TDbContext, TMigrationTableCreator, TMigrationDbOperation>(
+        this IServiceCollection serviceCollection,
+        IConfiguration configuration,
+        string sectionName = "AutoMigration", params Assembly[] upgradeServiceAssemblies)
+        where TDbContext : DbContext
+        where TMigrationTableCreator : IMigrationTableCreator<TDbContext>
+        where TMigrationDbOperation : IMigrationDbOperation<TDbContext>
+    {
+        return serviceCollection.AddSingleton<AutoMigration<TDbContext>>(provider =>
+                new AutoMigration<TDbContext>(provider, configuration.GetSection(sectionName)))
+            .AddUpgradeService(upgradeServiceAssemblies)
+            .AddMigrationRequiredService<TDbContext>(typeof(TMigrationTableCreator), typeof(TMigrationDbOperation));
+    }
+
+    private static IServiceCollection AddMigrationRequiredService<TDbContext>(
+        this IServiceCollection serviceCollection,
         Type tableCreator, Type dbOperation) where TDbContext : DbContext
     {
         serviceCollection.AddSingleton(typeof(IMigrationTableCreator<TDbContext>), tableCreator);

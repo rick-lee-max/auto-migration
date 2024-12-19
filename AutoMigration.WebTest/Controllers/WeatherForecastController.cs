@@ -37,11 +37,11 @@ public class WeatherForecastController : ControllerBase
         //await _mysqlAutoMigration.MigrationDbAsync();
         await _autoMigration.MigrationDbAsync();
         return Enumerable.Range(1, 5).Select(index => new WeatherForecast
-        {
-            Date = DateTime.Now.AddDays(index),
-            TemperatureC = Random.Shared.Next(-20, 55),
-            Summary = Summaries[Random.Shared.Next(Summaries.Length)]
-        })
+            {
+                Date = DateTime.Now.AddDays(index),
+                TemperatureC = Random.Shared.Next(-20, 55),
+                Summary = Summaries[Random.Shared.Next(Summaries.Length)]
+            })
             .ToArray();
     }
 
@@ -51,9 +51,12 @@ public class WeatherForecastController : ControllerBase
         await _dbContext.TestEntities.AddAsync(new Entities.TestEntity
         {
             Name = "123",
-            Dictionary = new Dictionary<Guid, ICollection<Guid>> { { Guid.NewGuid(), new List<Guid> { Guid.NewGuid() } } },
+            Dictionary = new Dictionary<Guid, ICollection<Guid>>
+                { { Guid.NewGuid(), new List<Guid> { Guid.NewGuid() } } },
             Property = new Entities.TestEntity.TestEntityProperty { Text = "Hello World!" },
-            TextA = "123456"
+            TextA = "123456",
+            Properties = [new TestEntity.TestEntityProperty { Text = "Giao" }],
+            Name11 = "Name11"
         });
 
         await _dbContext.SaveChangesAsync();

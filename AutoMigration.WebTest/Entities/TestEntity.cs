@@ -11,6 +11,10 @@ public class TestEntity
 
     [Column(TypeName = "jsonb")] public TestEntityProperty Property { get; set; }
 
+    [Column(TypeName = "jsonb")] public List<TestEntityProperty> Properties { get; set; }
+
+    public string Name11 { get; set; } = string.Empty;
+
     public string TextA { get; set; }
 
     public class TestEntityProperty

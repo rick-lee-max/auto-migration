@@ -54,13 +54,14 @@ public static class MigrationHelper
 
         if (!emitResult.Success)
             throw new MigrationException(
-                $"Compilation efcore model snapshot failed, error message: {string.Join("\r\n", emitResult.Diagnostics.Select(d => d.GetMessage()))}");
+                $"Compilation EFCore model snapshot failed, error message: {string.Join("\r\n", emitResult.Diagnostics.Select(d => d.GetMessage()))}");
 
         memoryStream.Seek(0, SeekOrigin.Begin);
         var context = new AssemblyLoadContext(null, true);
         var assembly = context.LoadFromStream(memoryStream);
         var modelType = assembly.DefinedTypes.Single(type => typeof(T).IsAssignableFrom(type));
 
-        return (T)Activator.CreateInstance(modelType);
+        return (T?)Activator.CreateInstance(modelType) ??
+               throw new InvalidOperationException($"Can not convert to type {typeof(T)}");
     }
 }
