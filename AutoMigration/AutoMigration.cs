@@ -154,11 +154,6 @@ public class AutoMigration<TDbContext> where TDbContext : DbContext
         try
         {
             var dbCreator = dbContext.Database.GetService<IRelationalDatabaseCreator>();
-            if (dbCreator is null)
-            {
-                _logger.LogError("Db creator is not exist");
-                throw new MigrationException("Db creator is not exist");
-            }
 
             if (operation != null) await operation.BeforeEnsureAsync(dbContext, connection, dbCreator);
 
